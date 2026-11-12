@@ -13,6 +13,8 @@ public class Tree {
 
     private final List<Branch> growingTips;
 
+    private final List<Leaf> leaves;
+
     private final TreeSpecies species;
 
     public Tree(TreeSpecies species, Vector2 rootPosition) {
@@ -21,6 +23,7 @@ public class Tree {
 
         this.branches = new ArrayList<>();
         this.growingTips = new ArrayList<>();
+        this.leaves = new ArrayList<>();
 
         this.trunk = new Branch(
                 rootPosition,
@@ -46,6 +49,10 @@ public class Tree {
 
     public List<Branch> getGrowingTips() {
         return growingTips;
+    }
+
+    public List<Leaf> getLeaves() {
+        return leaves;
     }
 
     public TreeSpecies getSpecies() {

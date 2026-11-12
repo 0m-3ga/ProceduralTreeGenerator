@@ -20,8 +20,6 @@ public class Branch {
     private final int depth;
     private final int actualDepth;
 
-    private Leaf leaf;
-
     public Branch(
             Vector2 start,
             Vector2 direction,
@@ -95,16 +93,7 @@ public class Branch {
 
         return start.add(direction.multiply(length));
     }
-    public Leaf getLeaf() {
-        return leaf;
-    }
-
-    public void setLeaf(Leaf leaf) {
-        this.leaf = leaf;
-    }
-
     public int getDepth() {
         return depth;
     }
 }
-

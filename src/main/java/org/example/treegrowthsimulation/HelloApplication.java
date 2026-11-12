@@ -15,6 +15,8 @@ import org.example.treegrowthsimulation.simulation.GrowthEngine;
 import org.example.treegrowthsimulation.tree.Tree;
 import org.example.treegrowthsimulation.tree.TreeSpecies;
 
+import java.util.List;
+
 public class HelloApplication extends Application {
 
     @Override
@@ -28,13 +30,24 @@ public class HelloApplication extends Application {
                 new Vector2(400, 700)
         );
 
+        // Pass a seed on the command line to reproduce a tree: ./gradlew run --args="12345"
+        List<String> args = getParameters().getRaw();
+        GrowthEngine growthEngine = args.isEmpty()
+                ? new GrowthEngine()
+                : new GrowthEngine(Long.parseLong(args.get(0)));
+
+        System.out.println("Seed: " + growthEngine.getSeed());
+
         TreeRenderer renderer = new TreeRenderer();
-        GrowthEngine growthEngine = new GrowthEngine();
 
         renderer.render(tree, gc);
 
-        Timeline timeline = new Timeline(
+        Timeline timeline = new Timeline();
+
+        timeline.getKeyFrames().add(
                 new KeyFrame(Duration.millis(60), event -> {
+
+                    boolean stillChanging = growthEngine.update(tree);
 
                     gc.clearRect(
                             0,
@@ -43,9 +56,11 @@ public class HelloApplication extends Application {
                             canvas.getHeight()
                     );
 
-                    growthEngine.update(tree);
-
                     renderer.render(tree, gc);
+
+                    if (!stillChanging) {
+                        timeline.stop();
+                    }
                 })
         );
 
@@ -56,7 +71,7 @@ public class HelloApplication extends Application {
 
         Scene scene = new Scene(root, 800, 800);
 
-        stage.setTitle("Tree Growth Simulation");
+        stage.setTitle("Tree Growth Simulation - seed " + growthEngine.getSeed());
         stage.setScene(scene);
         stage.show();
     }
