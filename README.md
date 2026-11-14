@@ -1,0 +1,123 @@
+# Procedural Tree Generator
+
+A Java/JavaFX app that grows a tree on screen, one step at a time. Branches split, bend toward the light and thin out as they grow, and leaves unfold on the thinnest twigs. Every tree is generated from a seed, so a tree you like can be reproduced exactly.
+
+## Requirements
+
+- JDK 21
+- Internet access on the first run (Gradle downloads JavaFX 21.0.6 and the build plugins)
+
+You don't need to install Gradle. The included wrapper (`gradlew`) handles it.
+
+## Running it
+
+From the project folder:
+
+```bash
+./gradlew run                  # Linux / macOS
+gradlew.bat run                # Windows
+```
+
+You can also open the project in IntelliJ IDEA and run `HelloApplication`.
+
+A window opens and the tree grows in about three seconds. When it finishes, the animation stops. To grow another tree, close the window and run it again.
+
+### Using a seed
+
+Each run prints its seed to the console and shows it in the window title:
+
+```
+Seed: 1894523318272
+```
+
+Pass a seed to get the same tree every time:
+
+```bash
+./gradlew run --args="12345"
+```
+
+The easiest way to find a tree you like is to try a few seeds (`1`, `2`, `3`, ...) and note the good ones. In IntelliJ, put the seed in the run configuration's **Program arguments** field.
+
+## How it works
+
+The tree starts as a single trunk segment pointing up. A `Timeline` ticks every 60 ms, and each tick does three things:
+
+1. **Grow.** Every growing tip gets one new segment. Segments get shorter (×0.95) and thinner (×0.89) with depth, and their direction wobbles randomly (±8° on the trunk, ±25° on other branches). Sometimes a side branch sprouts at a wide angle. Growth stops at depth 40.
+2. **Unfold leaves.** Leaves start at size 0 and grow to full size over several ticks.
+3. **Redraw.** The canvas is cleared and every branch and leaf is drawn again.
+
+When no tips are growing and every leaf is full size, the timeline stops.
+
+### Light
+
+Each species has a `lightAttraction` value between 0 and 1. Every new segment is bent toward "up" by `lightAttraction × PHOTOTROPISM_STRENGTH`. With a low value branches sprawl sideways; with a high value they curve upward into a compact crown. Side branches leave the trunk at a wide angle and then curve up over the next few segments.
+
+### Leaves
+
+Leaves only grow on thin branches. A thin segment may get one leaf, sometimes a second on the opposite side, and the end of every twig gets a leaf pointing straight along it. Each leaf is drawn as a pointed oval with a midrib, in a random shade of the species' leaf colour.
+
+### Seeds
+
+All randomness comes from `GrowthEngine`, which takes a seed. Branches and leaves use separate random generators, so changing a leaf setting never changes the branch shape for a given seed.
+
+## Project structure
+
+```
+src/main/java/org/example/treegrowthsimulation/
+├── Launcher.java            Entry point for packaged builds
+├── HelloApplication.java    JavaFX window, canvas and animation loop
+├── math/
+│   └── Vector2.java         Immutable 2D vector
+├── tree/
+│   ├── Tree.java            Holds the trunk, branches, growing tips and leaves
+│   ├── Branch.java          One segment: start, direction, length, thickness
+│   ├── Leaf.java            Position, angle, size, shade and growth progress
+│   └── TreeSpecies.java     Per-species settings (see below)
+├── simulation/
+│   └── GrowthEngine.java    Grows branches and leaves; owns the seed
+└── rendering/
+    └── TreeRenderer.java    Draws branches and leaves to the canvas
+```
+
+## Customising the tree
+
+### Species settings (`TreeSpecies.java`)
+
+```java
+//   segmentLength, initialThickness, lightAttraction, branchingProbability, leafSize, leafHue
+OAK(20, 40, 0.65, 0.35, 11, 105);
+```
+
+| Setting | Effect |
+|---|---|
+| `segmentLength` | Overall size of the tree |
+| `initialThickness` | Trunk thickness; branches scale down from it |
+| `lightAttraction` | 0 = sprawling, 1 = upright |
+| `branchingProbability` | How often side branches sprout (try 0.2 for sparse, 0.5 for dense) |
+| `leafSize` | Full-grown leaf length in pixels |
+| `leafHue` | Leaf colour in degrees (120 is pure green; lower is yellower, higher is bluer) |
+
+### Engine constants (`GrowthEngine.java`)
+
+| Constant | Effect |
+|---|---|
+| `MAX_DEPTH` | How many segments a branch can grow (taller tree) |
+| `PHOTOTROPISM_STRENGTH` | Scales how strongly `lightAttraction` bends branches |
+| `LEAF_CHANCE` | Chance a thin segment grows leaves; lower for a sparser canopy |
+| `SECOND_LEAF_CHANCE` | Chance of a second leaf on the opposite side |
+| `LEAF_THICKNESS_RATIO` | Only branches thinner than this fraction of the trunk get leaves |
+| `LEAF_GROWTH_PER_UPDATE` | How fast leaves unfold |
+
+For a wider crown, lower `lightAttraction` (for example to 0.3) and, if needed, lower `PHOTOTROPISM_STRENGTH`. While tweaking, keep the seed fixed so you can see what each change does.
+
+## Performance note
+
+Branching grows quickly, and a tree can end up with several thousand branches and leaves depending on the seed. If a large tree feels slow, lower `LEAF_CHANCE` or `branchingProbability`.
+
+## Adding a species
+
+Add a new constant to the `TreeSpecies` enum with its own values, then pass it to the `Tree` constructor in `HelloApplication`:
+
+```java
+Tree tree = new Tree(TreeSpecies.OAK, new Vector2(400, 700));
+```
