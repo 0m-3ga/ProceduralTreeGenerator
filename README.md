@@ -14,13 +14,17 @@ You don't need to install Gradle. The included wrapper (`gradlew`) handles it.
 From the project folder:
 
 ```bash
-./gradlew run                  # Linux / macOS
-gradlew.bat run                # Windows
+./gradlew :desktop:run         # Linux / macOS
+.\gradlew.bat :desktop:run     # Windows PowerShell (in cmd, drop the .\)
 ```
 
 You can also open the project in IntelliJ IDEA and run `HelloApplication`.
 
-A window opens and the tree grows in about three seconds. When it finishes, the animation stops. Press **R** to grow another tree with a new random seed.
+A window opens and the tree grows in about three seconds. When it finishes, the animation stops. Controls:
+
+- **R** grows another tree with a new random seed
+- **1, 2, 3** switch species (oak, pine, willow) and regrow the same seed
+- **Drag the sun** to change where the light comes from. The tree redraws at once, leaning toward it
 
 ### Using a seed
 
@@ -33,7 +37,7 @@ Seed: 1894523318272
 Pass a seed to get the same first tree every time (pressing **R** always picks a new random seed):
 
 ```bash
-./gradlew run --args="12345"
+./gradlew :desktop:run --args="12345"
 ```
 
 The easiest way to find a tree you like is to try a few seeds (`1`, `2`, `3`, ...) and note the good ones. In IntelliJ, put the seed in the run configuration's **Program arguments** field.
@@ -42,7 +46,7 @@ The easiest way to find a tree you like is to try a few seeds (`1`, `2`, `3`, ..
 
 The tree starts as a single trunk segment pointing up. A `Timeline` ticks every 60 ms, and each tick does three things:
 
-1. **Grow.** Every growing tip gets one new segment. Segments get shorter (×0.95) and thinner (×0.89) with depth, and their direction wobbles randomly (±8° on the trunk, ±25° on other branches). Sometimes a side branch sprouts at a wide angle. Growth stops at depth 40.
+1. **Grow.** Every growing tip gets one new segment. Segments get shorter (×0.95) and thinner (×0.89) with depth, and their direction wobbles randomly (±8° on the trunk, ±25° on other branches). Sometimes a side branch sprouts at a wide angle. Growth stops at the species' `maxDepth`.
 2. **Unfold leaves.** Leaves start at size 0 and grow to full size over several ticks.
 3. **Redraw.** The canvas is cleared and every branch and leaf is drawn again.
 
@@ -50,7 +54,7 @@ When no tips are growing and every leaf is full size, the timeline stops.
 
 ### Light
 
-Each species has a `lightAttraction` value between 0 and 1. Every new segment is bent toward "up" by `lightAttraction × PHOTOTROPISM_STRENGTH`. With a low value branches sprawl sideways; with a high value they curve upward into a compact crown. Side branches leave the trunk at a wide angle and then curve up over the next few segments.
+Each species has a `lightAttraction` value between 0 and 1. Every new segment is bent toward the light by `lightAttraction × PHOTOTROPISM_STRENGTH`. The light points straight up by default and follows the sun when you drag it (it never tilts more than 50° from vertical, so trees stay on the canvas); branches still never grow downward. With a low value branches sprawl sideways; with a high value they curve upward into a compact crown. Side branches leave the trunk at a wide angle and then curve up over the next few segments.
 
 ### Leaves
 
@@ -58,14 +62,14 @@ Leaves only grow on thin branches. A thin segment may get one leaf, sometimes a 
 
 ### Seeds
 
-All randomness comes from `GrowthEngine`, which takes a seed. Branches and leaves use separate random generators, so changing a leaf setting never changes the branch shape for a given seed.
+All randomness comes from `GrowthEngine`, which takes a seed and a light direction. The same seed, species and light direction always give the same tree. Branches and leaves use separate random generators, so changing a leaf setting never changes the branch shape for a given seed.
 
 ## Project structure
 
+The project has two Gradle modules. `core` has no JavaFX in it, so the same engine can also be used by an Android app.
+
 ```
-src/main/java/org/example/treegrowthsimulation/
-├── Launcher.java            Entry point for packaged builds
-├── HelloApplication.java    JavaFX window, canvas and animation loop
+core/src/main/java/org/example/treegrowthsimulation/
 ├── math/
 │   └── Vector2.java         Immutable 2D vector
 ├── tree/
@@ -73,8 +77,12 @@ src/main/java/org/example/treegrowthsimulation/
 │   ├── Branch.java          One segment: start, direction, length, thickness
 │   ├── Leaf.java            Position, angle, size, shade and growth progress
 │   └── TreeSpecies.java     Per-species settings (see below)
-├── simulation/
-│   └── GrowthEngine.java    Grows branches and leaves; owns the seed
+└── simulation/
+    └── GrowthEngine.java    Grows branches and leaves; owns the seed and light direction
+
+desktop/src/main/java/org/example/treegrowthsimulation/
+├── Launcher.java            Entry point for packaged builds
+├── HelloApplication.java    JavaFX window, keys, draggable sun and animation loop
 └── rendering/
     └── TreeRenderer.java    Draws branches and leaves to the canvas
 ```
@@ -84,8 +92,11 @@ src/main/java/org/example/treegrowthsimulation/
 ### Species settings (`TreeSpecies.java`)
 
 ```java
-//   segmentLength, initialThickness, lightAttraction, branchingProbability, leafSize, leafHue
-OAK(20, 40, 0.65, 0.35, 11, 105);
+//   segmentLength, initialThickness, lightAttraction, branchingProbability,
+//   branchingDecay, maxBranchGenerations, maxTips,
+//   sideAngleMin, sideAngleMax, trunkBareSegments, maxDepth,
+//   leafSize, leafHue
+OAK(30, 40, 0.3, 0.35, 0.985, 4, 60, 65, 115, 12, 40, 11, 105),
 ```
 
 | Setting | Effect |
@@ -94,6 +105,12 @@ OAK(20, 40, 0.65, 0.35, 11, 105);
 | `initialThickness` | Trunk thickness; branches scale down from it |
 | `lightAttraction` | 0 = sprawling, 1 = upright |
 | `branchingProbability` | How often side branches sprout (try 0.2 for sparse, 0.5 for dense) |
+| `branchingDecay` | Branching chance is multiplied by this per depth level (1 = no decay; lower = sparser upper crown) |
+| `maxBranchGenerations` | How many generations of side branches are allowed (trunk = 0) |
+| `maxTips` | Cap on growing tips per tick; stops a lucky seed from growing a huge tree |
+| `sideAngleMin`, `sideAngleMax` | Range of angles (degrees) between a side branch and its parent |
+| `trunkBareSegments` | How many trunk segments grow before the first side branch (a bare lower trunk) |
+| `maxDepth` | How many segments a branch can grow (taller tree) |
 | `leafSize` | Full-grown leaf length in pixels |
 | `leafHue` | Leaf colour in degrees (120 is pure green; lower is yellower, higher is bluer) |
 
@@ -101,7 +118,6 @@ OAK(20, 40, 0.65, 0.35, 11, 105);
 
 | Constant | Effect |
 |---|---|
-| `MAX_DEPTH` | How many segments a branch can grow (taller tree) |
 | `PHOTOTROPISM_STRENGTH` | Scales how strongly `lightAttraction` bends branches |
 | `LEAF_CHANCE` | Chance a thin segment grows leaves; lower for a sparser canopy |
 | `SECOND_LEAF_CHANCE` | Chance of a second leaf on the opposite side |
@@ -112,12 +128,8 @@ For a wider crown, lower `lightAttraction` (for example to 0.3) and, if needed, 
 
 ## Performance note
 
-Branching grows quickly, and a tree can end up with several thousand branches and leaves depending on the seed. If a large tree feels slow, lower `LEAF_CHANCE` or `branchingProbability`.
+Branching is limited by `branchingDecay`, `maxBranchGenerations` and `maxTips`, which gives roughly 350 to 1,500 branches for most seeds, for all three species (the biggest tree in 300 test seeds per species had about 2,100). If a large tree feels slow, lower `LEAF_CHANCE` or `branchingProbability`.
 
 ## Adding a species
 
-Add a new constant to the `TreeSpecies` enum with its own values, then pass it to the `Tree` constructor in `HelloApplication`:
-
-```java
-Tree tree = new Tree(TreeSpecies.OAK, new Vector2(400, 700));
-```
+Add a new constant to the `TreeSpecies` enum with its own values. It gets the next number key automatically (the first constant is **1**, up to **9**).

@@ -12,10 +12,8 @@ import java.util.Random;
 
 public class GrowthEngine {
 
-    private static final int MAX_DEPTH = 40;
-
-    /** Where the sun (light source) is. Screen y points down, so up is negative y. */
-    private static final Vector2 LIGHT_DIRECTION = new Vector2(0, -1);
+    /** Straight up. Screen y points down, so up is negative y. */
+    public static final Vector2 DEFAULT_LIGHT_DIRECTION = new Vector2(0, -1);
 
     /**
      * How much of a species' lightAttraction is applied to each new segment.
@@ -37,6 +35,12 @@ public class GrowthEngine {
 
     private final long seed;
 
+    /**
+     * Unit vector pointing from the tree toward the sun. It is an input like the seed:
+     * the same seed with the same light direction always gives the same tree.
+     */
+    private final Vector2 lightDirection;
+
     /** Drives the branch shape. */
     private final Random random;
 
@@ -46,19 +50,61 @@ public class GrowthEngine {
      */
     private final Random leafRandom;
 
-    /** Uses a fresh random seed. Read it back with getSeed() to reproduce the tree. */
+    /** Uses a fresh random seed and the sun straight overhead. */
     public GrowthEngine() {
-        this(System.nanoTime());
+        this(newSeed());
     }
 
     public GrowthEngine(long seed) {
+        this(seed, DEFAULT_LIGHT_DIRECTION);
+    }
+
+    /** Uses a fresh random seed. Read it back with getSeed() to reproduce the tree. */
+    public GrowthEngine(Vector2 lightDirection) {
+        this(newSeed(), lightDirection);
+    }
+
+    public GrowthEngine(long seed, Vector2 lightDirection) {
         this.seed = seed;
+        this.lightDirection = lightDirection.normalize();
         this.random = new Random(seed);
         this.leafRandom = new Random(seed ^ 0x9E3779B97F4A7C15L);
     }
 
+    /** The one place a random seed is chosen, so every UI picks seeds the same way. */
+    public static long newSeed() {
+        return System.nanoTime();
+    }
+
+    /**
+     * The light never tilts further than this from straight up. A lower sun makes the
+     * trunk lean toward it, and past about 60 degrees some trees leave an 800 px canvas.
+     */
+    public static final double MAX_LIGHT_TILT_DEGREES = 50;
+
+    /**
+     * Turns the sun's position into a light direction, as seen from the tree's root.
+     * Dragging the sun past the tilt limit has no further effect on the tree.
+     */
+    public static Vector2 directionToLight(Vector2 treeRoot, Vector2 sunPosition) {
+
+        Vector2 toSun = sunPosition.subtract(treeRoot);
+
+        // Angle away from straight up: positive = right, negative = left
+        double tilt = Math.toDegrees(Math.atan2(toSun.getX(), -toSun.getY()));
+        tilt = Math.max(-MAX_LIGHT_TILT_DEGREES, Math.min(MAX_LIGHT_TILT_DEGREES, tilt));
+
+        double radians = Math.toRadians(tilt);
+
+        return new Vector2(Math.sin(radians), -Math.cos(radians));
+    }
+
     public long getSeed() {
         return seed;
+    }
+
+    public Vector2 getLightDirection() {
+        return lightDirection;
     }
 
     /**
@@ -74,6 +120,17 @@ public class GrowthEngine {
         return !tree.getGrowingTips().isEmpty() || leavesStillGrowing;
     }
 
+    /**
+     * Runs update() until the tree is finished. It always ends, because every branch
+     * stops at the species' maxDepth and every leaf stops once fully unfolded.
+     * Use it to show a finished tree at once, for example while the light is dragged.
+     */
+    public void growFully(Tree tree) {
+        while (update(tree)) {
+            // Keep stepping until nothing is changing any more
+        }
+    }
+
     private void growBranches(Tree tree) {
 
         TreeSpecies species = tree.getSpecies();
@@ -81,7 +138,7 @@ public class GrowthEngine {
 
         for (Branch branch : tree.getGrowingTips()) {
 
-            if (branch.getDepth() >= MAX_DEPTH) {
+            if (branch.getDepth() >= species.getMaxDepth()) {
                 continue;
             }
 
@@ -124,17 +181,25 @@ public class GrowthEngine {
 
             // For the trunk, depth is the same as the number of trunk segments so far
             boolean isTrunkNotMinor =
-                    branchOg != tree.getTrunk() || branch.getDepth() > 12;
+                    branchOg != tree.getTrunk()
+                            || branch.getDepth() > species.getTrunkBareSegments();
 
+            // Decays with depth so the crown thins out instead of exploding
             double branchingProbability =
                     species.getBranchingProbability()
-                            * Math.pow(0.998, branch.getDepth());
+                            * Math.pow(species.getBranchingDecay(), branch.getDepth());
 
-            if (random.nextDouble() < branchingProbability
-                    && isTrunkNotMinor && branch.getActualDepth() < 5) {
+            // The tip cap is a safety net so that no seed can grow a huge tree.
+            // The random number below is still drawn first, as before the cap existed.
+            boolean canSprout = isTrunkNotMinor
+                    && branch.getActualDepth() < species.getMaxBranchGenerations()
+                    && nextGrowingTips.size() < species.getMaxTips();
+
+            if (random.nextDouble() < branchingProbability && canSprout) {
 
                 // Randomly choose left or right
-                double sideAngle = 65 + random.nextDouble(0, 50);
+                double sideAngle = species.getSideAngleMin()
+                        + random.nextDouble(0, species.getSideAngleMax() - species.getSideAngleMin());
                 if (random.nextBoolean()) {
                     sideAngle = -sideAngle;
                 }
@@ -178,7 +243,7 @@ public class GrowthEngine {
         double pull = lightAttraction * PHOTOTROPISM_STRENGTH;
 
         Vector2 bent = direction.multiply(1 - pull)
-                .add(LIGHT_DIRECTION.multiply(pull))
+                .add(lightDirection.multiply(pull))
                 .normalize();
 
         return keepUpward(bent);
@@ -213,7 +278,7 @@ public class GrowthEngine {
         double branchAngle = branch.getDirection().angle();
 
         // The very end of a twig always gets a leaf pointing straight along it
-        if (branch.getDepth() >= MAX_DEPTH) {
+        if (branch.getDepth() >= species.getMaxDepth()) {
             tree.getLeaves().add(createLeaf(species, branch.getEnd(), branchAngle));
         }
 
