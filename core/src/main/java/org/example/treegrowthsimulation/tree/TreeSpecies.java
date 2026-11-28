@@ -5,14 +5,18 @@ public enum TreeSpecies {
     //   segmentLength, initialThickness, lightAttraction, branchingProbability,
     //   branchingDecay, maxBranchGenerations, maxTips,
     //   sideAngleMin, sideAngleMax, trunkBareSegments, maxDepth,
-    //   leafSize, leafHue
-    OAK(30, 40, 0.3, 0.35, 0.985, 4, 60, 65, 115, 12, 40, 11, 105),
+    //   leafSize, leafHue, leafShape,
+    //   barkHue, barkSaturation, barkBrightness
+    OAK(30, 40, 0.3, 0.35, 0.985, 4, 60, 65, 115, 12, 40,
+            11, 105, LeafShape.LOBED, 28, 0.50, 0.36),
 
     // Tall and narrow: a strong pull toward the light turns side branches upward fast
-    PINE(28, 36, 0.9, 0.6, 0.97, 2, 70, 75, 105, 6, 40, 8, 140),
+    PINE(28, 36, 0.9, 0.6, 0.97, 2, 70, 75, 105, 6, 40,
+            11, 140, LeafShape.NEEDLE, 16, 0.55, 0.42),
 
     // Low and wide: forks early, barely follows the light, wide side-branch angles
-    WILLOW(24, 44, 0.06, 0.4, 0.96, 4, 35, 50, 125, 3, 34, 14, 80);
+    WILLOW(24, 44, 0.06, 0.4, 0.96, 4, 35, 50, 125, 3, 34,
+            14, 80, LeafShape.NARROW, 40, 0.28, 0.45);
 
     private final double segmentLength;
     private final double initialThickness;
@@ -27,6 +31,10 @@ public enum TreeSpecies {
     private final int maxDepth;
     private final double leafSize;
     private final double leafHue;
+    private final LeafShape leafShape;
+    private final double barkHue;
+    private final double barkSaturation;
+    private final double barkBrightness;
 
     TreeSpecies(
             double segmentLength,
@@ -41,7 +49,11 @@ public enum TreeSpecies {
             int trunkBareSegments,
             int maxDepth,
             double leafSize,
-            double leafHue
+            double leafHue,
+            LeafShape leafShape,
+            double barkHue,
+            double barkSaturation,
+            double barkBrightness
     ) {
         this.segmentLength = segmentLength;
         this.initialThickness = initialThickness;
@@ -56,6 +68,10 @@ public enum TreeSpecies {
         this.maxDepth = maxDepth;
         this.leafSize = leafSize;
         this.leafHue = leafHue;
+        this.leafShape = leafShape;
+        this.barkHue = barkHue;
+        this.barkSaturation = barkSaturation;
+        this.barkBrightness = barkBrightness;
     }
 
     public double getSegmentLength() {
@@ -121,5 +137,22 @@ public enum TreeSpecies {
     /** Base leaf colour as a hue in degrees (about 120 is pure green). */
     public double getLeafHue() {
         return leafHue;
+    }
+
+    public LeafShape getLeafShape() {
+        return leafShape;
+    }
+
+    /** Bark colour for the trunk, as hue in degrees. Thinner twigs are drawn lighter. */
+    public double getBarkHue() {
+        return barkHue;
+    }
+
+    public double getBarkSaturation() {
+        return barkSaturation;
+    }
+
+    public double getBarkBrightness() {
+        return barkBrightness;
     }
 }

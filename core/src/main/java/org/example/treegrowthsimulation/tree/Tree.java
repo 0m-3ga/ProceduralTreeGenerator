@@ -32,7 +32,8 @@ public class Tree {
                 species.getInitialThickness(),
                 null,
                 0,
-                0
+                0,
+                0.5
         );
 
         this.branches.add(trunk);

@@ -58,11 +58,15 @@ Each species has a `lightAttraction` value between 0 and 1. Every new segment is
 
 ### Leaves
 
-Leaves only grow on thin branches. A thin segment may get one leaf, sometimes a second on the opposite side, and the end of every twig gets a leaf pointing straight along it. Each leaf is drawn as a pointed oval with a midrib, in a random shade of the species' leaf colour.
+Leaves only grow on thin branches. A thin segment may get one leaf, sometimes a second on the opposite side, and the end of every twig gets a leaf pointing straight along it. Each leaf is drawn in the species' `leafShape` (lobed for oak, narrow for willow, a needle for pine) in a random shade of its leaf colour, with a midrib and veins. The half of the leaf facing the light is drawn lighter.
+
+### Bark and textures
+
+All textures are drawn in code, so there are no image files. Each branch segment is a trapezoid that narrows to the thickness of the next segment, so the taper is smooth. Thick segments get a darker side, a lighter side facing the light, and a few short bark ridges; thin twigs are drawn as one flat shape. Bark is darker on old wood and lighter on twigs, in the species' `barkHue`, `barkSaturation` and `barkBrightness`. The shading follows the sun, mixed with a fixed light from the upper left so a vertical trunk still has a lit side.
 
 ### Seeds
 
-All randomness comes from `GrowthEngine`, which takes a seed and a light direction. The same seed, species and light direction always give the same tree. Branches and leaves use separate random generators, so changing a leaf setting never changes the branch shape for a given seed.
+All randomness comes from `GrowthEngine`, which takes a seed and a light direction. The same seed, species and light direction always give the same tree. Branches, leaves and bark use three separate random generators, so changing a leaf or bark setting never changes the branch shape for a given seed. The renderer adds no randomness of its own: it only turns the bark tone each branch was given into more values.
 
 ## Project structure
 
@@ -74,8 +78,9 @@ core/src/main/java/org/example/treegrowthsimulation/
 │   └── Vector2.java         Immutable 2D vector
 ├── tree/
 │   ├── Tree.java            Holds the trunk, branches, growing tips and leaves
-│   ├── Branch.java          One segment: start, direction, length, thickness
+│   ├── Branch.java          One segment: start, direction, length, thickness, bark tone
 │   ├── Leaf.java            Position, angle, size, shade and growth progress
+│   ├── LeafShape.java       Leaf outlines (oval, lobed, narrow, needle), shared by every renderer
 │   └── TreeSpecies.java     Per-species settings (see below)
 └── simulation/
     └── GrowthEngine.java    Grows branches and leaves; owns the seed and light direction
@@ -84,7 +89,7 @@ desktop/src/main/java/org/example/treegrowthsimulation/
 ├── Launcher.java            Entry point for packaged builds
 ├── HelloApplication.java    JavaFX window, keys, draggable sun and animation loop
 └── rendering/
-    └── TreeRenderer.java    Draws branches and leaves to the canvas
+    └── TreeRenderer.java    Draws textured branches and leaves to the canvas
 ```
 
 ## Customising the tree
@@ -95,8 +100,10 @@ desktop/src/main/java/org/example/treegrowthsimulation/
 //   segmentLength, initialThickness, lightAttraction, branchingProbability,
 //   branchingDecay, maxBranchGenerations, maxTips,
 //   sideAngleMin, sideAngleMax, trunkBareSegments, maxDepth,
-//   leafSize, leafHue
-OAK(30, 40, 0.3, 0.35, 0.985, 4, 60, 65, 115, 12, 40, 11, 105),
+//   leafSize, leafHue, leafShape,
+//   barkHue, barkSaturation, barkBrightness
+OAK(30, 40, 0.3, 0.35, 0.985, 4, 60, 65, 115, 12, 40,
+        11, 105, LeafShape.LOBED, 28, 0.50, 0.36),
 ```
 
 | Setting | Effect |
@@ -113,6 +120,8 @@ OAK(30, 40, 0.3, 0.35, 0.985, 4, 60, 65, 115, 12, 40, 11, 105),
 | `maxDepth` | How many segments a branch can grow (taller tree) |
 | `leafSize` | Full-grown leaf length in pixels |
 | `leafHue` | Leaf colour in degrees (120 is pure green; lower is yellower, higher is bluer) |
+| `leafShape` | `OVAL`, `LOBED`, `NARROW` or `NEEDLE` (outlines are defined in `LeafShape.java`) |
+| `barkHue`, `barkSaturation`, `barkBrightness` | Trunk bark colour (hue in degrees; thinner twigs are drawn lighter) |
 
 ### Engine constants (`GrowthEngine.java`)
 
@@ -128,7 +137,7 @@ For a wider crown, lower `lightAttraction` (for example to 0.3) and, if needed, 
 
 ## Performance note
 
-Branching is limited by `branchingDecay`, `maxBranchGenerations` and `maxTips`, which gives roughly 350 to 1,500 branches for most seeds, for all three species (the biggest tree in 300 test seeds per species had about 2,100). If a large tree feels slow, lower `LEAF_CHANCE` or `branchingProbability`.
+Branching is limited by `branchingDecay`, `maxBranchGenerations` and `maxTips`, which gives roughly 350 to 1,500 branches for most seeds, for all three species (the biggest tree in 300 test seeds per species had about 2,100). If a large tree feels slow, lower `LEAF_CHANCE` or `branchingProbability`, or raise `VEIN_MIN_LENGTH` in `TreeRenderer.java` so fewer leaves get veins. A full redraw of a large oak is about 5,500 draw calls (pine and willow about 4,000).
 
 ## Adding a species
 

@@ -181,7 +181,7 @@ public class HelloApplication extends Application {
 
         gc.clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
 
-        renderer.render(tree, gc);
+        renderer.render(tree, gc, growthEngine.getLightDirection());
 
         // Drawn after the tree so the sun can always be grabbed
         drawSun();

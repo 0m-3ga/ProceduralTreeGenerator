@@ -7,11 +7,21 @@ import java.util.List;
 
 public class Branch {
 
+    /**
+     * How much thinner each segment is than the one before it. Shared with the
+     * renderer through getEndThickness(), so branches taper smoothly.
+     */
+    public static final double THICKNESS_DECAY = 0.89;
+
     private final Vector2 start;
     private final Vector2 direction;
 
     private final double length;
     private final double thickness;
+    private final double endThickness;
+
+    /** 0..1, a random number used only to vary the bark between branches. */
+    private final double barkTone;
 
     private final Branch parent;
     private Branch ogParent;
@@ -27,12 +37,15 @@ public class Branch {
             double thickness,
             Branch parent,
             int depth,
-            int actualDepth
+            int actualDepth,
+            double barkTone
     ) {
         this.start = start;
         this.direction = direction;
         this.length = length;
         this.thickness = thickness;
+        this.endThickness = thickness * THICKNESS_DECAY;
+        this.barkTone = barkTone;
         this.parent = parent;
         this.children = new ArrayList<>();
         this.depth = depth;
@@ -62,6 +75,17 @@ public class Branch {
     public double getThickness() {
 
         return thickness;
+    }
+
+    /** Thickness where this segment ends, which is where the next segment starts. */
+    public double getEndThickness() {
+
+        return endThickness;
+    }
+
+    public double getBarkTone() {
+
+        return barkTone;
     }
 
     public Branch getParent() {

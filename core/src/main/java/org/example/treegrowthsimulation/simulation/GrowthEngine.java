@@ -50,6 +50,9 @@ public class GrowthEngine {
      */
     private final Random leafRandom;
 
+    /** Drives the bark texture. Separate for the same reason as leafRandom. */
+    private final Random textureRandom;
+
     /** Uses a fresh random seed and the sun straight overhead. */
     public GrowthEngine() {
         this(newSeed());
@@ -69,6 +72,7 @@ public class GrowthEngine {
         this.lightDirection = lightDirection.normalize();
         this.random = new Random(seed);
         this.leafRandom = new Random(seed ^ 0x9E3779B97F4A7C15L);
+        this.textureRandom = new Random(seed ^ 0xC2B2AE3D27D4EB4FL);
     }
 
     /** The one place a random seed is chosen, so every UI picks seeds the same way. */
@@ -145,7 +149,7 @@ public class GrowthEngine {
             Vector2 start = branch.getEnd();
 
             double length = species.getSegmentLength() * Math.pow(0.95, branch.getDepth());
-            double thickness = branch.getThickness() * 0.89;
+            double thickness = branch.getThickness() * Branch.THICKNESS_DECAY;
 
             Branch branchOg = branch.getOg() != null
                     ? branch.getOg()
@@ -168,7 +172,8 @@ public class GrowthEngine {
                     thickness,
                     branch,
                     branch.getDepth() + 1,
-                    branch.getActualDepth()
+                    branch.getActualDepth(),
+                    textureRandom.nextDouble()
             );
 
             continuation.setOg(branchOg);
@@ -217,7 +222,8 @@ public class GrowthEngine {
                         thickness,
                         branch,
                         branch.getDepth() + 1,
-                        branch.getActualDepth() + 1
+                        branch.getActualDepth() + 1,
+                        textureRandom.nextDouble()
                 );
 
                 sideBranch.setOg(sideBranch);
