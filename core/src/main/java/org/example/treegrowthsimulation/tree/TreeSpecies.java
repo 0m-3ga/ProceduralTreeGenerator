@@ -11,7 +11,7 @@ public enum TreeSpecies {
             11, 105, LeafShape.LOBED, 28, 0.50, 0.36),
 
     // Tall and narrow: a strong pull toward the light turns side branches upward fast
-    PINE(28, 36, 0.9, 0.6, 0.97, 2, 70, 75, 105, 6, 40,
+    PINE(28, 36, 0.3, 0.6, 0.97, 2, 70, 75, 105, 6, 40,
             11, 140, LeafShape.NEEDLE, 16, 0.55, 0.42),
 
     // Low and wide: forks early, barely follows the light, wide side-branch angles

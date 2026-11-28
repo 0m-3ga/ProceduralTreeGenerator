@@ -75,6 +75,15 @@ public class GrowthEngine {
         this.textureRandom = new Random(seed ^ 0xC2B2AE3D27D4EB4FL);
     }
 
+    /**
+     * A random number from min up to (not including) max. It does the same arithmetic as
+     * Random.nextDouble(min, max), which older Android versions do not have, so every
+     * seed still gives exactly the same tree.
+     */
+    private static double nextDouble(Random random, double min, double max) {
+        return random.nextDouble() * (max - min) + min;
+    }
+
     /** The one place a random seed is chosen, so every UI picks seeds the same way. */
     public static long newSeed() {
         return System.nanoTime();
@@ -157,8 +166,8 @@ public class GrowthEngine {
 
             // Trunk stays mostly vertical, smaller branches may curve more sideways
             double turn = branchOg == tree.getTrunk()
-                    ? random.nextDouble(-8, 8)
-                    : random.nextDouble(-25, 25);
+                    ? nextDouble(random, -8, 8)
+                    : nextDouble(random, -25, 25);
 
             Vector2 continuationDirection = steerTowardLight(
                     branch.getDirection().rotate(turn).normalize(),
@@ -204,7 +213,7 @@ public class GrowthEngine {
 
                 // Randomly choose left or right
                 double sideAngle = species.getSideAngleMin()
-                        + random.nextDouble(0, species.getSideAngleMax() - species.getSideAngleMin());
+                        + nextDouble(random, 0, species.getSideAngleMax() - species.getSideAngleMin());
                 if (random.nextBoolean()) {
                     sideAngle = -sideAngle;
                 }
