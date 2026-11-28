@@ -20,17 +20,17 @@ gradlew.bat run                # Windows
 
 You can also open the project in IntelliJ IDEA and run `HelloApplication`.
 
-A window opens and the tree grows in about three seconds. When it finishes, the animation stops. To grow another tree, close the window and run it again.
+A window opens and the tree grows in about three seconds. When it finishes, the animation stops. Press **R** to grow another tree with a new random seed.
 
 ### Using a seed
 
-Each run prints its seed to the console and shows it in the window title:
+Each tree's seed is shown in the top-left corner of the window and in the window title, and is printed to the console:
 
 ```
 Seed: 1894523318272
 ```
 
-Pass a seed to get the same tree every time:
+Pass a seed to get the same first tree every time (pressing **R** always picks a new random seed):
 
 ```bash
 ./gradlew run --args="12345"
