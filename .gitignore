@@ -3,3 +3,8 @@
 .gradle/
 build/
 local.properties
+.kotlin
+*.iml
+out/
+.vscode/
+.DS_Store
