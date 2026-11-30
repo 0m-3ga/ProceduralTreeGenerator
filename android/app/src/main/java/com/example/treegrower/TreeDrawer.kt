@@ -58,8 +58,16 @@ class TreeDrawer {
     private var leafCos = 1.0
     private var leafSin = 0.0
 
-    /** The light direction decides which side of each branch and leaf is drawn lighter. */
-    fun draw(scope: DrawScope, tree: Tree, lightDirection: Vector2) {
+    // Every colour is multiplied by this, to darken the tree toward evening
+    private var brightness = 1.0
+
+    /**
+     * The light direction decides which side of each branch and leaf is drawn lighter.
+     * [brightness] darkens the whole tree: 1 is the normal colours, less is darker.
+     */
+    fun draw(scope: DrawScope, tree: Tree, lightDirection: Vector2, brightness: Double = 1.0) {
+
+        this.brightness = brightness
 
         val shadingLight = lightDirection.multiply(SUN_SHARE)
             .add(AMBIENT_LIGHT.multiply(1 - SUN_SHARE))
@@ -312,7 +320,7 @@ class TreeDrawer {
         return Color.hsv(
             wrapped.toFloat(),
             saturation.coerceIn(0.0, 1.0).toFloat(),
-            value.coerceIn(0.0, 1.0).toFloat(),
+            (value * brightness).coerceIn(0.0, 1.0).toFloat(),
             alpha
         )
     }

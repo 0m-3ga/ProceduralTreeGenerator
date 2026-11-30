@@ -1,17 +1,34 @@
 package com.example.treegrower
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,57 +44,49 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.example.treegrowthsimulation.math.Vector2
 import org.example.treegrowthsimulation.simulation.GrowthEngine
 import org.example.treegrowthsimulation.tree.Tree
 import org.example.treegrowthsimulation.tree.TreeSpecies
-
-/** The engine works in a world that is 800 units wide; the screen is scaled to fit it. */
-private const val WORLD_WIDTH = 800f
-
-/** Where the tree grows from, in world units. The same place as in the desktop app. */
-private val ROOT = Vector2(400.0, 700.0)
-
-/** Straight above the root, which gives the default light direction. */
-private const val DEFAULT_SUN_X = 400f
-private const val DEFAULT_SUN_Y = 60f
-
-/** The sun stays inside these limits, in world units, so it never sits on the tree. */
-private const val SUN_MIN_X = 30f
-private const val SUN_MAX_X = 770f
-private const val SUN_MIN_HEIGHT_ABOVE_ROOT = 100f
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** Time between growth steps, the same as the desktop app. */
 private const val GROWTH_STEP_MS = 60L
 
 /**
- * Converts between screen pixels and the engine's world units. The world is as wide as
- * the screen, and the root sits near the bottom so there is room above for the sun.
+ * The whole screen: the scene (sky, hills, ground, tree and sun) fills it, with a title bar
+ * on top and the controls in a panel at the bottom.
  */
-private class Stage(width: Float, height: Float) {
-
-    val scale = width / WORLD_WIDTH
-    val offsetY = height * 0.88f - ROOT.y.toFloat() * scale
-
-    fun toWorldX(screenX: Float) = screenX / scale
-    fun toWorldY(screenY: Float) = (screenY - offsetY) / scale
-    fun toScreenX(worldX: Float) = worldX * scale
-    fun toScreenY(worldY: Float) = worldY * scale + offsetY
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TreeScreen(modifier: Modifier = Modifier) {
+fun TreeScreen() {
+
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var speciesName by rememberSaveable { mutableStateOf(TreeSpecies.OAK.name) }
     var seed by rememberSaveable { mutableStateOf(GrowthEngine.newSeed()) }
-    var sunX by rememberSaveable { mutableStateOf(DEFAULT_SUN_X) }
-    var sunY by rememberSaveable { mutableStateOf(DEFAULT_SUN_Y) }
+    var sunU by rememberSaveable { mutableStateOf(DEFAULT_SUN_U) }
+    var sunV by rememberSaveable { mutableStateOf(DEFAULT_SUN_V) }
+    var hasDragged by rememberSaveable { mutableStateOf(false) }
+
+    // The text in the seed box. It starts again from the real seed whenever that changes.
+    var seedText by remember(seed) { mutableStateOf(seed.toString()) }
 
     val species = TreeSpecies.valueOf(speciesName)
 
@@ -89,15 +99,32 @@ fun TreeScreen(modifier: Modifier = Modifier) {
     // New seed or species: watch the tree grow. Dragging the sun: show the finished tree at once.
     var animateNext by remember { mutableStateOf(true) }
 
+    var sceneSize by remember { mutableStateOf(IntSize.Zero) }
+
     val drawer = remember { TreeDrawer() }
+
+    val sunRadiusPx = with(density) { 20.dp.toPx() }
+    val statusBarPx = WindowInsets.statusBars.getTop(density)
+    val topReservedPx = statusBarPx + with(density) { 64.dp.toPx() }
+
+    val geo = remember(sceneSize, topReservedPx, sunRadiusPx) {
+        SceneGeometry(sceneSize.width.toFloat(), sceneSize.height.toFloat(), topReservedPx, sunRadiusPx)
+    }
+
+    val day = geo.dayFraction(sunV)
 
     // Starts again whenever the species, the seed or the sun changes. The same seed with
     // a different sun gives the same branches, bent toward the light.
-    LaunchedEffect(species, seed, sunX, sunY) {
+    LaunchedEffect(species, seed, sunU, sunV) {
 
-        val newLight = GrowthEngine.directionToLight(ROOT, Vector2(sunX.toDouble(), sunY.toDouble()))
+        // Measured from the root, on a scene about 1.6 times taller than it is wide
+        val newLight = GrowthEngine.directionToLight(
+            Vector2(0.0, 0.0),
+            Vector2((sunU - 0.5f).toDouble(), (sunV - ROOT_V).toDouble() * 1.6)
+        )
+
         val engine = GrowthEngine(seed, newLight)
-        val grown = Tree(species, ROOT)
+        val grown = Tree(species, Vector2(400.0, 700.0))
 
         light = newLight
         tree = grown
@@ -115,109 +142,251 @@ fun TreeScreen(modifier: Modifier = Modifier) {
         frame++
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    fun copySeed() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Tree seed", seed.toString()))
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            TreeSpecies.values().forEach { option ->
-                FilterChip(
-                    selected = option == species,
-                    onClick = {
-                        speciesName = option.name
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar("Seed copied")
+        }
+    }
+
+    fun applySeed() {
+        val typed = seedText.toLongOrNull() ?: return
+
+        focusManager.clearFocus()
+        seed = typed
+        animateNext = true
+    }
+
+    fun growNewTree() {
+        focusManager.clearFocus()
+        seed = GrowthEngine.newSeed()
+        animateNext = true
+    }
+
+    fun savePicture(share: Boolean) {
+
+        val current = tree ?: return
+
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+
+            val picture = renderScenePicture(current, light, sunU, sunV, day, drawer)
+            val uri = saveToPictures(context, picture, "tree-" + species.name.lowercase() + "-" + seed + ".png")
+
+            if (uri == null) {
+                snackbarHostState.showSnackbar("Saving pictures needs Android 10 or newer")
+            } else if (share) {
+                sharePicture(context, uri)
+            } else {
+                snackbarHostState.showSnackbar("Saved to Pictures/TreeGrower")
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+
+        Column(modifier = Modifier.fillMaxSize()) {
+
+            // The scene. Layers from back to front: backdrop, tree, sun.
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .onSizeChanged { sceneSize = it }
+                    .pointerInput(topReservedPx) {
+
+                        val grabRadius = 44.dp.toPx()
+                        var grabbing = false
+
+                        detectDragGestures(
+                            onDragStart = { start ->
+                                val dragGeo = SceneGeometry(
+                                    size.width.toFloat(), size.height.toFloat(), topReservedPx, sunRadiusPx
+                                )
+                                val sun = dragGeo.sunCenter(sunU, sunV)
+                                val dx = start.x - sun.x
+                                val dy = start.y - sun.y
+
+                                grabbing = dx * dx + dy * dy <= grabRadius * grabRadius
+                            },
+                            onDragEnd = { grabbing = false },
+                            onDragCancel = { grabbing = false },
+                            onDrag = { change, _ ->
+                                if (grabbing) {
+                                    change.consume()
+
+                                    val dragGeo = SceneGeometry(
+                                        size.width.toFloat(), size.height.toFloat(), topReservedPx, sunRadiusPx
+                                    )
+
+                                    sunU = (change.position.x / dragGeo.width).coerceIn(SUN_MIN_U, SUN_MAX_U)
+                                    sunV = (change.position.y / dragGeo.height).coerceIn(dragGeo.sunMinV, SUN_MAX_V)
+                                    hasDragged = true
+                                    animateNext = false
+                                }
+                            }
+                        )
+                    }
+            ) {
+
+                BackdropLayer(geo, sunU, sunV, day, light, species.initialThickness)
+
+                TreeLayer(geo, tree, light, day, { frame }, drawer)
+
+                SunLayer(geo, sunU, sunV, day, showPulse = !hasDragged)
+
+                if (!hasDragged && geo.width > 0f) {
+
+                    val sun = geo.sunCenter(sunU, sunV)
+
+                    Surface(
+                        modifier = Modifier.offset {
+                            val left = 8.dp.toPx()
+                            val right = max(left, geo.width - 112.dp.toPx())
+
+                            IntOffset(
+                                (sun.x - 52.dp.toPx()).coerceIn(left, right).roundToInt(),
+                                (sun.y + 36.dp.toPx()).roundToInt()
+                            )
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = Color.Black.copy(alpha = 0.38f),
+                        contentColor = Color.White
+                    ) {
+                        Text(
+                            text = "Drag the sun",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            // The panel's rounded corners show the ground's colour through them
+            Box(modifier = Modifier.background(groundBottomColor(day))) {
+                ControlPanel(
+                    species = species,
+                    onSpecies = { picked ->
+                        speciesName = picked.name
                         animateNext = true
                     },
-                    label = { Text(displayName(option)) }
+                    seedText = seedText,
+                    onSeedText = { typed -> seedText = typed.filter { it.isDigit() }.take(18) },
+                    onApplySeed = { applySeed() },
+                    onCopySeed = { copySeed() },
+                    onGrow = { growNewTree() }
                 )
             }
         }
 
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clipToBounds()
-                .pointerInput(Unit) {
-
-                    val grabRadius = 40.dp.toPx()
-                    val topMargin = 28.dp.toPx()
-                    var grabbing = false
-
-                    detectDragGestures(
-                        onDragStart = { start ->
-                            val stage = Stage(size.width.toFloat(), size.height.toFloat())
-                            val dx = start.x - stage.toScreenX(sunX)
-                            val dy = start.y - stage.toScreenY(sunY)
-                            grabbing = dx * dx + dy * dy <= grabRadius * grabRadius
-                        },
-                        onDragEnd = { grabbing = false },
-                        onDragCancel = { grabbing = false },
-                        onDrag = { change, _ ->
-                            if (grabbing) {
-                                change.consume()
-
-                                val stage = Stage(size.width.toFloat(), size.height.toFloat())
-                                val maxY = ROOT.y.toFloat() - SUN_MIN_HEIGHT_ABOVE_ROOT
-                                val minY = minOf(stage.toWorldY(topMargin), maxY - 1f)
-
-                                sunX = stage.toWorldX(change.position.x).coerceIn(SUN_MIN_X, SUN_MAX_X)
-                                sunY = stage.toWorldY(change.position.y).coerceIn(minY, maxY)
-                                animateNext = false
-                            }
-                        }
-                    )
-                }
-        ) {
-            // Reading the counter here makes the canvas draw again after every growth step
-            @Suppress("UNUSED_VARIABLE")
-            val redraw = frame
-
-            val stage = Stage(size.width, size.height)
-
-            tree?.let { current ->
-                withTransform({
-                    translate(0f, stage.offsetY)
-                    scale(stage.scale, stage.scale, pivot = Offset.Zero)
-                }) {
-                    drawer.draw(this, current, light)
-                }
-            }
-
-            // The sun is drawn in screen pixels, after the tree, so it can always be grabbed
-            val sunCenter = Offset(stage.toScreenX(sunX), stage.toScreenY(sunY))
-            val sunRadius = 14.dp.toPx()
-
-            drawCircle(color = Color(0xFFFFD54F).copy(alpha = 0.3f), radius = sunRadius * 1.9f, center = sunCenter)
-            drawCircle(color = Color(0xFFFFC107), radius = sunRadius, center = sunCenter)
-            drawCircle(
-                color = Color(0xFFFF9800),
-                radius = sunRadius,
-                center = sunCenter,
-                style = Stroke(width = 2.dp.toPx())
-            )
-        }
-
         Row(
             modifier = Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = "Seed: $seed", style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = "Tree Grower",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 6f)
+                ),
+                color = Color.White
+            )
 
-            Button(onClick = {
-                seed = GrowthEngine.newSeed()
-                animateNext = true
-            }) {
-                Text("Regenerate")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassPill(text = "Save", onClick = { savePicture(share = false) })
+                GlassPill(text = "Share", onClick = { savePicture(share = true) })
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 64.dp)
+        )
     }
 }
 
-private fun displayName(species: TreeSpecies): String =
-    species.name.lowercase().replaceFirstChar { it.uppercase() }
+/** Sky, sun glow, drifting clouds, hills, ground and the tree's shadow. */
+@Composable
+private fun BackdropLayer(
+    geo: SceneGeometry,
+    sunU: Float,
+    sunV: Float,
+    day: Float,
+    light: Vector2,
+    trunkThickness: Double
+) {
+    // Its own layer, so the moving clouds redraw only this and not the tree
+    val drift = rememberInfiniteTransition(label = "clouds").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(120_000, easing = LinearEasing)),
+        label = "drift"
+    )
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+
+        if (geo.width <= 0f) return@Canvas
+
+        drawBackdrop(geo, day, geo.sunCenter(sunU, sunV), light, drift.value, trunkThickness)
+    }
+}
+
+/** The tree and the grass in front of its base. */
+@Composable
+private fun TreeLayer(
+    geo: SceneGeometry,
+    tree: Tree?,
+    light: Vector2,
+    day: Float,
+    frame: () -> Int,
+    drawer: TreeDrawer
+) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+
+        // Reading the counter here makes this layer draw again after every growth step
+        @Suppress("UNUSED_VARIABLE")
+        val redraw = frame()
+
+        if (geo.width <= 0f) return@Canvas
+
+        if (tree != null) {
+            drawTreeLayer(geo, tree, light, day, drawer)
+        }
+
+        drawForeground(geo, day)
+    }
+}
+
+/** The sun disc, drawn last so it can always be grabbed. It pulses until it has been dragged. */
+@Composable
+private fun SunLayer(geo: SceneGeometry, sunU: Float, sunV: Float, day: Float, showPulse: Boolean) {
+
+    val pulse = if (showPulse) {
+        rememberInfiniteTransition(label = "pulse").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing)),
+            label = "pulse"
+        )
+    } else {
+        null
+    }
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+
+        if (geo.width <= 0f) return@Canvas
+
+        drawSunDisc(geo.sunCenter(sunU, sunV), day, pulse?.value)
+    }
+}
