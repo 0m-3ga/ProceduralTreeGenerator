@@ -71,7 +71,7 @@ private const val GROWTH_STEP_MS = 60L
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TreeScreen() {
+fun TreeScreen(onBack: (() -> Unit)? = null) {
 
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -292,13 +292,17 @@ fun TreeScreen() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "Tree Grower",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 6f)
-                ),
-                color = Color.White
-            )
+            if (onBack != null) {
+                GlassPill(text = "My Tree", onClick = onBack)
+            } else {
+                Text(
+                    text = "Tree Grower",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 6f)
+                    ),
+                    color = Color.White
+                )
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassPill(text = "Save", onClick = { savePicture(share = false) })
@@ -318,7 +322,7 @@ fun TreeScreen() {
 
 /** Sky, sun glow, drifting clouds, hills, ground and the tree's shadow. */
 @Composable
-private fun BackdropLayer(
+internal fun BackdropLayer(
     geo: SceneGeometry,
     sunU: Float,
     sunV: Float,
@@ -344,13 +348,16 @@ private fun BackdropLayer(
 
 /** The tree and the grass in front of its base. */
 @Composable
-private fun TreeLayer(
+internal fun TreeLayer(
     geo: SceneGeometry,
     tree: Tree?,
     light: Vector2,
     day: Float,
     frame: () -> Int,
-    drawer: TreeDrawer
+    drawer: TreeDrawer,
+    skin: LeafSkin = LeafSkin.NATURAL,
+    buds: Boolean = false,
+    girth: Double = 1.0
 ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
 
@@ -361,7 +368,7 @@ private fun TreeLayer(
         if (geo.width <= 0f) return@Canvas
 
         if (tree != null) {
-            drawTreeLayer(geo, tree, light, day, drawer)
+            drawTreeLayer(geo, tree, light, day, drawer, skin, buds, girth)
         }
 
         drawForeground(geo, day)
@@ -370,7 +377,7 @@ private fun TreeLayer(
 
 /** The sun disc, drawn last so it can always be grabbed. It pulses until it has been dragged. */
 @Composable
-private fun SunLayer(geo: SceneGeometry, sunU: Float, sunV: Float, day: Float, showPulse: Boolean) {
+internal fun SunLayer(geo: SceneGeometry, sunU: Float, sunV: Float, day: Float, showPulse: Boolean) {
 
     val pulse = if (showPulse) {
         rememberInfiniteTransition(label = "pulse").animateFloat(

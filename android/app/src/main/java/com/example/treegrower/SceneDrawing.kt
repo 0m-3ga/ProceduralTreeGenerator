@@ -303,13 +303,22 @@ fun DrawScope.drawSunDisc(center: Offset, day: Float, pulse: Float?) {
 fun treeBrightness(day: Float): Double = 0.62 + 0.38 * day
 
 /** The tree itself, with the engine's world scaled and moved onto the screen. */
-fun DrawScope.drawTreeLayer(geo: SceneGeometry, tree: Tree, light: Vector2, day: Float, drawer: TreeDrawer) {
+fun DrawScope.drawTreeLayer(
+    geo: SceneGeometry,
+    tree: Tree,
+    light: Vector2,
+    day: Float,
+    drawer: TreeDrawer,
+    skin: LeafSkin = LeafSkin.NATURAL,
+    buds: Boolean = false,
+    girth: Double = 1.0
+) {
 
     withTransform({
         translate(geo.offsetX, geo.offsetY)
         scale(geo.scale, geo.scale, pivot = Offset.Zero)
     }) {
-        drawer.draw(this, tree, light, treeBrightness(day))
+        drawer.draw(this, tree, light, treeBrightness(day), skin, buds, girth)
     }
 }
 

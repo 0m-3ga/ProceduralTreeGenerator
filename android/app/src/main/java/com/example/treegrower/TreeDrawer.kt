@@ -12,6 +12,7 @@ import org.example.treegrowthsimulation.tree.LeafShape
 import org.example.treegrowthsimulation.tree.Tree
 import org.example.treegrowthsimulation.tree.TreeSpecies
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
@@ -61,13 +62,29 @@ class TreeDrawer {
     // Every colour is multiplied by this, to darken the tree toward evening
     private var brightness = 1.0
 
+    // Which leaf colours to use, and how thick the wood is drawn (young trees are slimmer)
+    private var skin = LeafSkin.NATURAL
+    private var girth = 1.0
+
     /**
      * The light direction decides which side of each branch and leaf is drawn lighter.
      * [brightness] darkens the whole tree: 1 is the normal colours, less is darker.
+     * [skin] picks the leaf colours, [girth] scales the thickness of every branch, and
+     * [buds] draws a pair of small young leaves at each growing tip.
      */
-    fun draw(scope: DrawScope, tree: Tree, lightDirection: Vector2, brightness: Double = 1.0) {
+    fun draw(
+        scope: DrawScope,
+        tree: Tree,
+        lightDirection: Vector2,
+        brightness: Double = 1.0,
+        skin: LeafSkin = LeafSkin.NATURAL,
+        buds: Boolean = false,
+        girth: Double = 1.0
+    ) {
 
         this.brightness = brightness
+        this.skin = skin
+        this.girth = girth
 
         val shadingLight = lightDirection.multiply(SUN_SHARE)
             .add(AMBIENT_LIGHT.multiply(1 - SUN_SHARE))
@@ -75,6 +92,10 @@ class TreeDrawer {
         with(scope) {
             drawBranches(tree, shadingLight)
             drawLeaves(tree, shadingLight)
+
+            if (buds) {
+                drawBuds(tree)
+            }
         }
     }
 
@@ -97,8 +118,8 @@ class TreeDrawer {
         val b = branch.end
         val direction = branch.direction
 
-        val w0 = branch.thickness
-        val w1 = branch.endThickness
+        val w0 = branch.thickness * girth
+        val w1 = branch.endThickness * girth
 
         // Each strip runs a little past the end so no seam shows where segments meet
         val endX = b.x + direction.x * SEGMENT_OVERLAP
@@ -230,9 +251,9 @@ class TreeDrawer {
             val shade = leaf.shade
 
             // Shade picks anything from a dark to a medium green; lighter leaves are a bit yellower
-            val hue = species.leafHue + (shade - 0.5) * 14
-            val saturation = 0.65
-            val value = 0.30 + 0.35 * shade
+            val hue = skin.hue(species.leafHue, shade)
+            val saturation = skin.saturation(shade)
+            val value = skin.value(shade)
 
             val radians = Math.toRadians(leaf.angle)
             leafCos = cos(radians)
@@ -264,6 +285,45 @@ class TreeDrawer {
 
             if (shape != LeafShape.NEEDLE) {
                 drawVeins(shape, length, hsv(hue, saturation, value * 0.65, 0.8f))
+            }
+        }
+    }
+
+    /**
+     * Young shoots: a pair of small leaves at each growing tip, so a young tree is not just
+     * bare sticks. A finished tree has no growing tips, so they disappear on their own.
+     */
+    private fun DrawScope.drawBuds(tree: Tree) {
+
+        val species = tree.species
+        val shape = species.leafShape
+        val outline = outlines.getOrPut(shape) { shape.outline(LEAF_STEPS) }
+        val pointCount = 2 * LEAF_STEPS + 1
+        val length = species.leafSize * 1.15
+        val fill = hsv(species.leafHue + 6, 0.60, 0.72)
+
+        for (tip in tree.growingTips) {
+
+            val direction = tip.direction
+            val base = Math.toDegrees(atan2(direction.y, direction.x))
+
+            leafX = tip.end.x
+            leafY = tip.end.y
+
+            for (side in doubleArrayOf(-42.0, 42.0)) {
+
+                val radians = Math.toRadians(base + side)
+                leafCos = cos(radians)
+                leafSin = sin(radians)
+
+                for (i in 0 until pointCount) {
+                    val x = outline[2 * i] * length
+                    val y = outline[2 * i + 1] * length
+                    leafXs[i] = toTreeX(x, y)
+                    leafYs[i] = toTreeY(x, y)
+                }
+
+                fillLeafPoints(0, pointCount - 1, fill)
             }
         }
     }

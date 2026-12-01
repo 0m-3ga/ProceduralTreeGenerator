@@ -4,8 +4,13 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import com.example.treegrower.ui.theme.TreeGrowerTheme
 
 class MainActivity : ComponentActivity() {
@@ -22,7 +27,16 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             TreeGrowerTheme {
-                TreeScreen()
+
+                // "tree" is your own tree and the game; "studio" is the free tree generator
+                var screen by rememberSaveable { mutableStateOf("tree") }
+
+                if (screen == "studio") {
+                    BackHandler { screen = "tree" }
+                    TreeScreen(onBack = { screen = "tree" })
+                } else {
+                    GameScreen(onOpenStudio = { screen = "studio" })
+                }
             }
         }
     }
