@@ -93,7 +93,7 @@ private val TextShadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f),
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GameScreen(onOpenStudio: () -> Unit) {
+fun GameScreen(onOpenStudio: () -> Unit, onOpenAccount: () -> Unit) {
 
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -351,6 +351,7 @@ fun GameScreen(onOpenStudio: () -> Unit) {
         StatusHeader(
             game = game,
             onOpenStudio = onOpenStudio,
+            onOpenAccount = onOpenAccount,
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
@@ -453,7 +454,12 @@ private fun growSteps(engine: GrowthEngine, tree: Tree, steps: Int, fullTicks: I
 
 /** The tree's name, its level and how far to the next one, over the sky. */
 @Composable
-private fun StatusHeader(game: GameState, onOpenStudio: () -> Unit, modifier: Modifier = Modifier) {
+private fun StatusHeader(
+    game: GameState,
+    onOpenStudio: () -> Unit,
+    onOpenAccount: () -> Unit,
+    modifier: Modifier = Modifier
+) {
 
     Column(
         modifier = modifier
@@ -475,7 +481,10 @@ private fun StatusHeader(game: GameState, onOpenStudio: () -> Unit, modifier: Mo
                 modifier = Modifier.weight(1f)
             )
 
-            GlassPill(text = "Studio", onClick = onOpenStudio)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassPill(text = "Partner", onClick = onOpenAccount)
+                GlassPill(text = "Studio", onClick = onOpenStudio)
+            }
         }
 
         if (game.planted) {

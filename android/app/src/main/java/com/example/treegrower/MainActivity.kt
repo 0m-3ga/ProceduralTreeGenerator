@@ -28,14 +28,25 @@ class MainActivity : ComponentActivity() {
         setContent {
             TreeGrowerTheme {
 
-                // "tree" is your own tree and the game; "studio" is the free tree generator
+                // "tree" is your own tree and the game, "studio" is the free tree generator,
+                // and "account" is signing in
                 var screen by rememberSaveable { mutableStateOf("tree") }
 
-                if (screen == "studio") {
-                    BackHandler { screen = "tree" }
-                    TreeScreen(onBack = { screen = "tree" })
-                } else {
-                    GameScreen(onOpenStudio = { screen = "studio" })
+                when (screen) {
+                    "studio" -> {
+                        BackHandler { screen = "tree" }
+                        TreeScreen(onBack = { screen = "tree" })
+                    }
+
+                    "account" -> {
+                        BackHandler { screen = "tree" }
+                        AccountScreen(onBack = { screen = "tree" })
+                    }
+
+                    else -> GameScreen(
+                        onOpenStudio = { screen = "studio" },
+                        onOpenAccount = { screen = "account" }
+                    )
                 }
             }
         }
